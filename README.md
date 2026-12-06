@@ -256,7 +256,7 @@ resolved automatically.
 
 No model failure since then, including the 30-ticket holdout run.
 
-![Alert history: fired 21:08, resolved 21:54, action group triggered twice](docs/images/alert-history.png)
+![Alert history: fired and resolved automatically, action group triggered](docs/images/alert-history.png)
 
 **Known limitation:** E-mail and push delivery is restricted in the current Azure subscription. The
 alert rule and the action group trigger as shown; delivery is verified in the portal.
@@ -466,8 +466,8 @@ reach the response. This is defense-in-depth applied to AI systems.
 ### Why `host.docker.internal` instead of containerizing Ollama?
 
 GPU passthrough into Docker on Windows requires WSL 2 + nvidia-container-toolkit + driver
-alignment. On a Windows workstation, GPU passthrough adds driver coupling without benefit. On Linux production, Ollama would be
-containerized with `--gpus all`.
+alignment, which adds coupling without benefit on a workstation. On Linux production, Ollama
+would be containerized with `--gpus all`.
 
 ### Why are the Slack/Notion delivery nodes stubbed?
 

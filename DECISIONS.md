@@ -212,7 +212,7 @@ Deployment-Namen (`AZURE_FAST_DEPLOYMENT`), sofort zurückgesetzt, Warten auf Al
 
 **Konsequenzen:** `/ready` prüft das Modell nicht; ein vergessenes Zurücksetzen fällt nur durch den Alarm auf.
 
-**Bekannte Einschränkung:** Die Zustellung an Empfänger scheitert. E-Mail (Uni- und private Adresse) und
+**Bekannte Einschränkung:** Die Zustellung an Empfänger scheitert. E-Mail (zwei getrennte Adressen) und
 Azure-App-Push kommen nicht an; die von Azure verlangte Bestätigungsmail für E-Mail-Empfänger (Einmalcode,
 30-Minuten-Frist) kam nie an, und „Test action group“ bricht für beide Kanäle mit „There was a problem completing
 this test“ ab. Vermutete Ursache: Einschränkung in der aktuellen Azure-Subscription. Regel und Action Group funktionieren
@@ -265,7 +265,7 @@ Hostnamen der App.
 Kapazität 10 000 Tokens pro Minute, in France Central. In die Cloud gehen ausschließlich synthetische Tickets.
 
 **Begründung:**
-- Das Abo (Azure for Students) ist per Azure Policy auf fünf Regionen beschränkt. France Central ist davon die
+- Der Angebotstyp der aktuellen Subscription beschränkt Deployments per Azure Policy auf fünf Regionen. France Central ist davon die
   einzige EU-Region mit Azure OpenAI.
 - Für Chat-Modelle hat das Abo nur GlobalStandard-Kontingent. Bei GlobalStandard können Anfragen in jeder
   Azure-Region weltweit verarbeitet werden.
@@ -277,7 +277,8 @@ Kapazität 10 000 Tokens pro Minute, in France Central. In die Cloud gehen aussc
 - Für echte Kundendaten wäre ein Standard- oder DataZoneStandard-Deployment Pflicht (Verarbeitung in der EU).
 - gpt-4.1-mini wird am 14.04.2027 abgeschaltet. Der Code ruft den Deployment-Namen auf, ein Modellwechsel ist
   ein neues Deployment ohne Codeänderung.
-- Die niedrige Kapazität ist die harte Kostengrenze; ein Budget-Alarm ist beim Studentenabo nicht möglich.
+- Die niedrige Kapazität ist die harte Kostengrenze. Budget-Alarme werden für den Angebotstyp der aktuellen
+  Subscription von Cost Management nicht unterstützt.
 
 ## 2026-11-07 — Wiederholungen bei 429/5xx über das SDK, nicht über einen eigenen Retry-Wrapper
 
