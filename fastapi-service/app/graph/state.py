@@ -19,7 +19,6 @@ class GraphState(TypedDict):
     # Node 2 Output
     summary: str | None
     extracted_data: dict | None
-    confidence_score: float | None
     # Node 3 Output
     risk_flag: bool | None
     risk_reason: str | None

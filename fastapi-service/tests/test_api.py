@@ -19,7 +19,7 @@ def test_health():
 def test_analyze_returns_graph_result(monkeypatch):
     fake = AsyncMock(return_value=TicketAnalysis(
         ticket_id="T-1", category="technical_support", urgency="high",
-        summary="Drucker druckt leere Etiketten.", confidence_score=1.0,
+        summary="Drucker druckt leere Etiketten.",
     ))
     monkeypatch.setattr(orchestrator, "run_graph", fake)
     resp = client.post("/analyze", json={"ticket_id": "T-1", "raw_text": "Drucker druckt nur leere Etiketten."})
@@ -27,6 +27,7 @@ def test_analyze_returns_graph_result(monkeypatch):
     body = resp.json()
     assert body["category"] == "technical_support"
     assert body["risk_flag"] is False
+    assert "confidence_score" not in body
     fake.assert_awaited_once()
 
 

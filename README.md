@@ -132,7 +132,7 @@ the operational layer and the reasoning layer.
 ## Key Features
 
 - **3-Node LangGraph Pipeline** with typed state, linear: classifier → extractor → risk guard
-- **Single deterministic classifier run** (`temperature=0`) — self-consistency voting with 3 runs was measured and dropped: the votes were almost always unanimous, so the confidence carried no signal, while costing latency (see [Evaluation](#evaluation))
+- **Single deterministic classifier run** (`temperature=0`) — self-consistency voting with 3 runs was measured and dropped: the votes were almost always unanimous, so their agreement carried no signal, while costing latency (see [Evaluation](#evaluation))
 - **Deterministic post-processing of extracted fields** — values must appear in the ticket text at word boundaries (grounding), slightly garbled names are snapped to the matching text span, signatures like "Einkauf, Firma GmbH" are rejected as customer names, a regex fallback catches deadlines
 - **2-Stage Risk Guard** — keyword floor (threat words only, no anger words) plus an LLM call that only fires on a keyword hit or high/critical urgency
 - **Defense-in-Depth Validation** — Pydantic input contracts + enum coercion + async timeouts + coercion of list values from the LLM
@@ -180,11 +180,11 @@ returned HTTP 500 in both versions, since fixed, see EXPERIMENTS.md)
 | Final (run `e6e7-names`) | 42 / 50 (84 %) | 26 / 50 (52 %) | 9 / 11 (82 %) | 9 / 10 (90 %) | 25 / 25 (100 %) | 0 / 25 (0 %) | 17.1 / 21.8 s |
 | Cloud (run `e11-risk-anger`) | 49 / 50 (98 %) | 40 / 50 (80 %) | 11 / 11 (100 %) | 11 / 11 (100 %) | 25 / 25 (100 %) | 0 / 25 (0 %) | 2.3 / 3.2 s |
 
-**The prompt gains on the local model did not carry over to the holdout set.** Category, risk and
-customer name are identical on the holdout, urgency is one ticket lower (within the noise band). The
-one improvement that did carry over is latency: −20 % (median 21.0 → 16.8 s), from running the
-classifier once instead of three times. **The switch to the cloud model did carry over:** the dev-set
-gap (category +7, urgency +14) shows up on the holdout as category +3, urgency +13.
+**Holdout check: what transferred and what did not.** The switch to the cloud model transferred
+(dev-set gap category +7, urgency +14; holdout category +3, urgency +13). Running the classifier
+once instead of three times cut latency by 20 % (median 21.0 → 16.8 s). The prompt gains on the
+local model stayed within the noise band on the holdout set, so they were not counted as
+improvements.
 
 **Method.** Dev and holdout sets were kept separate: the dev set was committed before the first
 measurement, the holdout set after the first baseline run but before the first experiment. It was
@@ -250,21 +250,16 @@ attribute that is not known to be safe. Traces carry release (commit SHA), envir
 
 **Alerting.** Model failures do not cause HTTP errors — the nodes fall back to safe defaults and
 `/analyze` still answers 200. Each failed LLM call therefore writes a log line `LLM_FAILURE`, and a
-Log Analytics alert fires on any such line within 15 minutes. In testing the alert fired twice and
-resolved automatically both times:
-
-- **18:53**, from an earlier test run: two tickets at 18:47/18:48, each with 2 `LLM_FAILURE` lines
-  (classifier + extractor, `reason=error`).
-- **21:08**, planned alert test: one ticket at 21:03 against a non-existent deployment name. Resolved
-  at 21:54; the action group was triggered on fire and on resolve.
+Log Analytics alert fires on any such line within 15 minutes. Tested twice (one real model
+failure, one planned test against a non-existent deployment); both times the alert fired and
+resolved automatically.
 
 No model failure since then, including the 30-ticket holdout run.
 
-![Alert history: fired 21:08, resolved 21:54, action group triggered twice](docs/images/alert-history.png)
+![Alert history: fired and resolved automatically, action group triggered](docs/images/alert-history.png)
 
-**Known limitation:** delivery of the notification by e-mail and push fails in the student Azure
-tenant. The alert rule and the action group demonstrably trigger; only the delivery to recipients
-does not work, so the alert is checked in the portal.
+**Known limitation:** E-mail and push delivery is restricted in the current Azure subscription. The
+alert rule and the action group trigger as shown; delivery is verified in the portal.
 
 ---
 
@@ -308,6 +303,22 @@ curl http://localhost:8000/health
   `X-API-Key` and the API key as value; the workflow references the credential by that name. Replace
   the URL in the HTTP node with your own Container App. Start n8n alone with
   `docker compose up -d --no-deps n8n`.
+- `n8n-workflows/Ticket-Error-Handler.json` — error workflow for both pipelines. When the HTTP node
+  still fails after all retries, it appends one JSON line (`ticket_id`, `error_message`, `failed_node`,
+  ISO 8601 `timestamp`, `execution_id`) to `failed-tickets/failed.jsonl` in the repo root
+  (mounted into the n8n container as `/data/failed-tickets`, gitignored). Setup:
+  1. In n8n, create an API key (Settings → n8n API) and a **Header Auth** credential named exactly
+     **`n8n API (Error Handler)`** with header `X-N8N-API-KEY` and the key as value. The workflow uses
+     it to read the `ticket_id` of the failed execution; without it the line is still written,
+     with `ticket_id: null`.
+  2. Link the error workflow. Both pipeline exports reference it by the ID `TicketErrHandler` in their
+     settings. A CLI import keeps that ID:
+     `docker exec hybrid-ai-n8n n8n import:workflow --input=/workflows/Ticket-Error-Handler.json`
+     (import the error handler first). After an import through the editor the ID is new: open each
+     pipeline → **Settings** → **Error Workflow** → select **Ticket Error Handler** → save.
+  3. Publish (activate) **both** the pipeline and the error handler; n8n 2.x skips an error workflow
+     that is not active. Error workflows run only for production executions: call
+     `/webhook/ticket`, not the test URL.
 
 ---
 
@@ -346,15 +357,11 @@ Processes a single ticket end-to-end through the LangGraph pipeline. Requires th
     "deadline": "innerhalb von 14 Tagen"
   },
   "risk_flag": true,
-  "risk_reason": "rechtliche Drohungen, Eskalationsabsicht",
-  "confidence_score": 1.0
+  "risk_reason": "rechtliche Drohungen, Eskalationsabsicht"
 }
 ```
 
-> `confidence_score` is the agreement rate of the classifier runs. Since the
-> classifier runs once (`N_VOTES=1`), it is always `1.0` (`0.0` only if the run
-> fails) — see [Limitations](#limitations). `deadline` is filled by the LLM, with a
-> regex post-processor as a deterministic fallback.
+> `deadline` is filled by the LLM, with a regex post-processor as a deterministic fallback.
 
 Measured latency on the holdout set per ticket: **local median 16.8 s, p95 20.6 s** (GTX 1050 Ti
 (Laptop), qwen2.5:3b; the extractor dominates) — **cloud median 2.2 s, p95 2.9 s** (gpt-4.1-mini).
@@ -404,7 +411,8 @@ hybrid-ai-orchestrator/
 │   └── EXPERIMENTS.md           Every experiment: change, result, decision
 ├── n8n-workflows/
 │   ├── Ticket-Analysis-Pipeline.json         Local workflow (versioned export)
-│   └── Ticket-Analysis-Pipeline-Cloud.json   Cloud workflow, synthetic tickets only
+│   ├── Ticket-Analysis-Pipeline-Cloud.json   Cloud workflow, synthetic tickets only
+│   └── Ticket-Error-Handler.json             Error workflow: failed tickets → failed.jsonl
 ├── scripts/
 │   ├── start-azure-service.ps1  Run the service locally against Azure OpenAI
 │   ├── run-eval.ps1             Dev-set eval against the local service in Azure mode
@@ -459,8 +467,8 @@ reach the response. This is defense-in-depth applied to AI systems.
 ### Why `host.docker.internal` instead of containerizing Ollama?
 
 GPU passthrough into Docker on Windows requires WSL 2 + nvidia-container-toolkit + driver
-alignment. For a portfolio project this is overkill. On Linux production, Ollama would be
-containerized with `--gpus all`.
+alignment, which adds coupling without benefit on a workstation. On Linux production, Ollama
+would be containerized with `--gpus all`.
 
 ### Why are the Slack/Notion delivery nodes stubbed?
 
@@ -475,19 +483,13 @@ node for a real Slack/Notion node is a drop-in change in the n8n editor — no c
 
 ## Limitations
 
-- **Small, synthetic test sets** — 50 dev + 30 holdout tickets, generated by an LLM and checked
-  by hand. One ticket is 2 percentage points on the dev set and 3.3 on the holdout set; real ticket traffic will differ.
-- **Urgency is the weakest metric of the local model** — 52 % on the dev set, 47 % on the holdout set. The
-  risk verdict of the 3B model depends on the urgency in its prompt: every attempt to lower urgency or to
-  sharpen the risk prompt lost risk tickets (experiments e1, e1b, e2, e4, e10 in EXPERIMENTS.md). The cloud
-  model reaches 80 % (dev) / 90 % (holdout).
-- **`confidence_score` carries no information** — always `1.0` since the switch to a single
-  classifier run, and it was not informative before either: with 3 votes the mean confidence was
-  0.99 for correct and 0.97 for wrong categories on the dev set.
-- **n8n has no error path** — the HTTP node retries three times; if all attempts fail, the execution
-  fails and the ticket is lost.
+- **Small, synthetic test sets**: 50 dev + 30 holdout tickets, LLM-generated and checked by hand;
+  real ticket traffic will differ.
+- **Urgency is the weakest metric of the 3B model** (14/30 on the holdout). Root cause: its risk
+  verdict depends on the urgency in the prompt, so every attempt to lower urgency or sharpen the
+  risk prompt lost risk tickets (experiments e1, e1b, e2, e4, e10). The cloud model reaches 27/30.
 - **No load tests** — latency is measured sequentially, one ticket at a time.
-- **Alert delivery** — notifications do not reach recipients in the student tenant (see [Observability](#observability)).
+- **Alert delivery** — notifications do not reach recipients (subscription restriction, see [Observability](#observability)).
 
 ---
 
@@ -495,8 +497,9 @@ node for a real Slack/Notion node is a drop-in change in the n8n editor — no c
 
 **Current** — working end-to-end flow in both modes:
 Webhook → Classification → Extraction → Risk Guard → Routing → Action.
-**Not production-ready.** The cloud mode is a demo on Azure: one replica, no SLA, synthetic data
-only. The gaps are named under **Next**, not hidden.
+**Scope:** a reference implementation. The cloud mode runs as a demo on Azure (one replica, no
+SLA, synthetic data only). What a production rollout additionally requires is listed under
+**Next**, in priority order.
 
 **Done**
 
@@ -507,6 +510,8 @@ only. The gaps are named under **Next**, not hidden.
 - [x] `/ready` probe with config and token check, reporting the deployed commit
 - [x] Masked tracing (Langfuse) and an alert on model failures
 - [x] Retry in the n8n HTTP node (3 attempts, 5 s apart)
+- [x] Error workflow in n8n: failed tickets are written to failed-tickets/failed.jsonl after
+      all retries
 
 **Next** — the gaps I consider most important, in this order
 
@@ -515,7 +520,6 @@ only. The gaps are named under **Next**, not hidden.
 - [ ] Authentication beyond a static API key (e.g. Entra ID for callers)
 - [ ] Load test
 - [ ] Data processing agreement (AVV / DPA) and a **Data Zone EU** deployment before any real data
-- [ ] Error workflow in n8n — today a ticket is lost once all retries fail
 - [ ] Urgency on the local model without losing risk recall
 - [ ] Larger local model for the risk guard (`ollama_smart_model`) — the 3B model's risk verdict
       depends on the urgency in its prompt
@@ -538,4 +542,4 @@ MIT
 
 ## Author
 
-**Suleiman Albalkhi** — AI Engineer, AI Engineering / Process Automation
+**Suleiman Albalkhi** · AI Engineering & Process Automation

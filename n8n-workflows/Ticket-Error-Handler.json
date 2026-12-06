@@ -1,0 +1,211 @@
+{
+  "name": "Ticket Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e01",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "url": "=http://localhost:5678/api/v1/executions/{{ $json.execution.id }}?includeData=true",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        240,
+        0
+      ],
+      "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e02",
+      "name": "Fehlgeschlagene Ausführung abrufen",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "n8n API (Error Handler)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Holt die ticket_id aus den Eingangsdaten des Webhooks (öffentliche n8n-API). Schlägt der Abruf fehl, läuft der Workflow weiter und schreibt ticket_id = null."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e11",
+              "name": "ticket_id",
+              "value": "={{ $json.data?.resultData?.runData?.Webhook?.[0]?.data?.main?.[0]?.[0]?.json?.body?.ticket_id ?? null }}",
+              "type": "string"
+            },
+            {
+              "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e12",
+              "name": "error_message",
+              "value": "={{ $('Error Trigger').item.json.execution.error?.message ?? null }}",
+              "type": "string"
+            },
+            {
+              "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e13",
+              "name": "failed_node",
+              "value": "={{ $('Error Trigger').item.json.execution.lastNodeExecuted ?? null }}",
+              "type": "string"
+            },
+            {
+              "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e14",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e15",
+              "name": "execution_id",
+              "value": "={{ $('Error Trigger').item.json.execution.id ?? null }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        0
+      ],
+      "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e03",
+      "name": "Fehlerdaten"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e21",
+              "name": "line",
+              "value": "={{ JSON.stringify($json) + \"\\n\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        0
+      ],
+      "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e04",
+      "name": "Als JSON-Zeile"
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "line",
+        "options": {
+          "fileName": "failed.jsonl"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ],
+      "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e05",
+      "name": "In Datei umwandeln"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/data/failed-tickets/failed.jsonl",
+        "dataPropertyName": "data",
+        "options": {
+          "append": true
+        }
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "3f1c2a7e-5b8d-4c61-9e0a-1d2b3c4d5e06",
+      "name": "An failed.jsonl anhängen"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fehlgeschlagene Ausführung abrufen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fehlgeschlagene Ausführung abrufen": {
+      "main": [
+        [
+          {
+            "node": "Fehlerdaten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fehlerdaten": {
+      "main": [
+        [
+          {
+            "node": "Als JSON-Zeile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Als JSON-Zeile": {
+      "main": [
+        [
+          {
+            "node": "In Datei umwandeln",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "In Datei umwandeln": {
+      "main": [
+        [
+          {
+            "node": "An failed.jsonl anhängen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodeGroups": [],
+  "id": "TicketErrHandler",
+  "tags": []
+}

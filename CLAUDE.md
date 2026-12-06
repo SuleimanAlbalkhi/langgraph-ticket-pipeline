@@ -73,7 +73,7 @@ Request flow: n8n webhook → `POST /analyze` → LangGraph pipeline → Ollama 
 
 `orchestrator.py` defines a `StateGraph` over a `GraphState` TypedDict and compiles it **once** (cached in `_compiled_app`, reused across requests). Three nodes run in a fixed linear order:
 
-1. **classifier** (`nodes/classifier.py`) → sets `category` + `urgency` + `confidence_score`.
+1. **classifier** (`nodes/classifier.py`) → sets `category` + `urgency`.
 2. **extractor** (`nodes/extractor.py`) → sets `summary` + `extracted_data`.
 3. **risk_guard** (`nodes/risk_guard.py`) → sets `risk_flag` + `risk_reason`.
 
@@ -88,7 +88,7 @@ Module layout under `app/graph/`:
 
 ### Two patterns worth knowing before editing nodes
 
-- **Self-consistency voting (classifier), currently 1 vote.** The majority-vote machinery (`asyncio.gather`, agreement rate = `confidence_score`) is kept, but `N_VOTES=1` at `temperature=0` since eval run `single-vote`: with 3 votes at 0.5, 48/50 votes were unanimous, confidence did not separate right from wrong, and latency was 25 % higher. With one vote `confidence_score` is always 1.0 (0.0 on total failure). Raising `N_VOTES` again requires `temperature > 0`. All nodes now use `temperature=0`.
+- **Self-consistency voting (classifier), currently 1 vote.** The majority-vote machinery (`asyncio.gather`, majority per field) is kept, but `N_VOTES=1` at `temperature=0` since eval run `single-vote`: with 3 votes at 0.5, 48/50 votes were unanimous, the agreement rate did not separate right from wrong, and latency was 25 % higher. The `confidence_score` field was removed afterwards (`DECISIONS.md`, 2026-12-06); `eval/report.py` reads it only from older runs. Raising `N_VOTES` again requires `temperature > 0`. All nodes now use `temperature=0`.
 
 - **Two-stage risk guard.** A keyword pre-filter (`RISK_KEYWORDS`: threat words like "anwalt", "klage", "betrug" — anger words such as "unzumutbar" were removed; "klage" does not match inside "beklage") runs first. The expensive LLM call only fires if a keyword hits **or** urgency is high/critical; routine tickets short-circuit to `risk_flag=False`. This is a cost hot-path — preserve it when modifying.
 

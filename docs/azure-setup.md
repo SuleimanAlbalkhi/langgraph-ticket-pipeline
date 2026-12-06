@@ -6,7 +6,7 @@ Shell: Windows `cmd` (bei PowerShell `%VAR%` durch `$env:VAR` ersetzen).
 
 ## Voraussetzungen
 
-- Abo „Azure for Students“, eigene Rolle **Owner** (Portal → Subscriptions → Access control → View my access)
+- Abo `<your subscription>`, eigene Rolle **Owner** (Portal → Subscriptions → Access control → View my access)
 - Azure CLI: `winget install --exact --id Microsoft.AzureCLI`, dann `az login`
 - Erweiterung für Container Apps: `az extension add --name containerapp --upgrade`
 
@@ -23,7 +23,7 @@ az provider register --namespace Microsoft.ManagedIdentity --wait
 az provider register --namespace Microsoft.Insights --wait
 ```
 
-**Im Portal:** Subscriptions → Azure for Students → Resource providers → Anbieter suchen → Register
+**Im Portal:** Subscriptions → `<your subscription>` → Resource providers → Anbieter suchen → Register
 
 ## Region
 
@@ -95,8 +95,8 @@ az cognitiveservices account deployment create --name oai-ticketpipe-sa --resour
 
 - Deployment-Name `ticket-llm` = Rolle in der Pipeline, nicht Modellname. Modellwechsel = neues Deployment
   unter demselben Namen, keine Codeänderung. gpt-4.1-mini wird am **14.04.2027** abgeschaltet.
-- `--sku-capacity 10` = 10 000 Tokens pro Minute: harte Kostengrenze (ein Budget-Alarm ist beim
-  Studentenabo nicht möglich, Cost Management unterstützt das Angebot nicht).
+- `--sku-capacity 10` = 10 000 Tokens pro Minute: harte Kostengrenze (Budget-Alarme werden für den
+  Angebotstyp der aktuellen Subscription von Cost Management nicht unterstützt).
 
 ### Rolle für die eigene Identität
 
@@ -552,7 +552,7 @@ Send-Ticket "ALARM-TEST-4"
 
 **Bekannte Einschränkung:** Die Zustellung an Empfänger scheitert in unserem Tenant. E-Mail und Azure-App-Push kommen
 nicht an, die Bestätigungsmail für E-Mail-Empfänger kam nie an, und „Test action group“ bricht mit „There was a
-problem completing this test“ ab (vermutlich Einschränkung im Studenten-Tenant). Regel und Action Group funktionieren
+problem completing this test“ ab (vermutlich Einschränkung in der aktuellen Azure-Subscription). Regel und Action Group funktionieren
 nachweislich; deshalb den Alarm im Portal prüfen statt auf die Mail zu warten. Details in [DECISIONS.md](../DECISIONS.md).
 
 **Wichtig:** `/ready` prüft das Modell nicht (bewusst, sonst kostet jede Probe Tokens). Ein vergessenes Zurücksetzen

@@ -129,13 +129,17 @@ def compute_metrics(ok: list) -> dict:
         "invented":  [t["ticket_id"] for t, resp in without_name if _got_name(resp)],
         "lat_median": statistics.median(lat) if lat else None,
         "lat_p95":    float(np.percentile(lat, 95)) if lat else None,
-        "conf_ok":  [float(resp.get("confidence_score", 0.0)) for (t, resp, _) in ok
-                     if t["expected_category"] == str(resp.get("category"))],
-        "conf_bad": [float(resp.get("confidence_score", 0.0)) for (t, resp, _) in ok
-                     if t["expected_category"] != str(resp.get("category"))],
+        # confidence_score gibt es nur in Läufen vor seiner Entfernung (DECISIONS.md, 2026-12-06);
+        # nur lesen, wenn vorhanden, damit alte Läufe unverändert ausgewertet werden.
+        "conf_ok":  [float(resp["confidence_score"]) for (t, resp, _) in ok
+                     if "confidence_score" in resp
+                     and t["expected_category"] == str(resp.get("category"))],
+        "conf_bad": [float(resp["confidence_score"]) for (t, resp, _) in ok
+                     if "confidence_score" in resp
+                     and t["expected_category"] != str(resp.get("category"))],
         "fallback": [t["ticket_id"] for t, resp, _ in ok
                      if resp.get("summary") in FALLBACK_SUMMARIES
-                     or float(resp.get("confidence_score", 0.0)) == 0.0],
+                     or ("confidence_score" in resp and float(resp["confidence_score"]) == 0.0)],
     }
 
 
@@ -223,20 +227,21 @@ def main() -> None:
     w(md_table(["Median", "p95"], [[f"{m['lat_median']:.1f} s", f"{m['lat_p95']:.1f} s"]]))
     w("")
 
-    # --- Kalibrierung --------------------------------------------------------
+    # --- Kalibrierung (nur Läufe mit confidence_score) -----------------------
     conf_ok, conf_bad = m["conf_ok"], m["conf_bad"]
-    w("## Kalibrierung (confidence_score vs. Kategorie)\n")
-    w(f"- Mittlere Konfidenz bei richtiger Kategorie: "
-      f"**{statistics.mean(conf_ok):.2f}**" if conf_ok else "- Richtige Kategorie: keine Fälle")
-    w(f"- Mittlere Konfidenz bei falscher Kategorie: "
-      f"**{statistics.mean(conf_bad):.2f}**\n" if conf_bad else "- Falsche Kategorie: keine Fälle\n")
-    level_rows = []
-    for lvl in CONFIDENCE_LEVELS:
-        right = sum(nearest_level(c) == lvl for c in conf_ok)
-        wrong = sum(nearest_level(c) == lvl for c in conf_bad)
-        level_rows.append([f"{lvl:.2f}", right, wrong, pct(right, right + wrong)])
-    w(md_table(["Konfidenz", "richtig", "falsch", "Anteil richtig"], level_rows))
-    w("")
+    if conf_ok or conf_bad:
+        w("## Kalibrierung (confidence_score vs. Kategorie)\n")
+        w(f"- Mittlere Konfidenz bei richtiger Kategorie: "
+          f"**{statistics.mean(conf_ok):.2f}**" if conf_ok else "- Richtige Kategorie: keine Fälle")
+        w(f"- Mittlere Konfidenz bei falscher Kategorie: "
+          f"**{statistics.mean(conf_bad):.2f}**\n" if conf_bad else "- Falsche Kategorie: keine Fälle\n")
+        level_rows = []
+        for lvl in CONFIDENCE_LEVELS:
+            right = sum(nearest_level(c) == lvl for c in conf_ok)
+            wrong = sum(nearest_level(c) == lvl for c in conf_bad)
+            level_rows.append([f"{lvl:.2f}", right, wrong, pct(right, right + wrong)])
+        w(md_table(["Konfidenz", "richtig", "falsch", "Anteil richtig"], level_rows))
+        w("")
 
     # --- Fallbacks -----------------------------------------------------------
     fallback = m["fallback"]

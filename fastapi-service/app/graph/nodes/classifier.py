@@ -18,6 +18,7 @@ settings = get_settings()
 # mit temperature 0.5 waren 48/50 Votes einstimmig — die Self-Consistency-Confidence
 # trennte richtig (0.99) und falsch (0.97) nicht, kostete aber 3 LLM-Aufrufe. Daher
 # 1 deterministischer Lauf; die Mehrheitslogik bleibt für N_VOTES > 1 erhalten.
+# confidence_score wurde danach entfernt (immer 1.0, ohne Information, s. DECISIONS.md).
 N_VOTES = 1
 
 # Singleton — temperature 0: bei nur einem Lauf gibt es nichts zu streuen.
@@ -39,23 +40,21 @@ async def _classify_once(prompt: str, run_idx: int) -> tuple[str, str] | None:
     )
 
 
-def _majority_vote(votes: list[tuple[str, str]]) -> tuple[str, str, float]:
+def _majority_vote(votes: list[tuple[str, str]]) -> tuple[str, str]:
     """Mehrheitsvotum über die erfolgreichen Läufe — unabhängig für category
-    und urgency. Die Confidence ist der Stimmenanteil der Gewinner-Kategorie an
-    ALLEN N_VOTES Läufen, sodass fehlgeschlagene Läufe sie bewusst mitsenken."""
+    und urgency."""
     category_votes = Counter(category for category, _ in votes)
     urgency_votes  = Counter(urgency for _, urgency in votes)
-    category, category_count = category_votes.most_common(1)[0]
+    category, _ = category_votes.most_common(1)[0]
     urgency, _ = urgency_votes.most_common(1)[0]
-    confidence = category_count / N_VOTES
-    logger.info("[Node 1 - Classifier] Votes | category=%s urgency=%s confidence=%.2f (votes=%s)",
-                category, urgency, confidence, dict(category_votes))
-    return category, urgency, confidence
+    logger.info("[Node 1 - Classifier] Votes | category=%s urgency=%s (votes=%s)",
+                category, urgency, dict(category_votes))
+    return category, urgency
 
 
 def _fallback_state(state: GraphState) -> GraphState:
     """Sicherer Default, wenn KEIN einziger Lauf verwertbar war."""
-    return {**state, "category": "unknown", "urgency": "medium", "confidence_score": 0.0}
+    return {**state, "category": "unknown", "urgency": "medium"}
 
 
 async def classify_node(state: GraphState) -> GraphState:
@@ -79,13 +78,12 @@ async def classify_node(state: GraphState) -> GraphState:
                        N_VOTES, elapsed)
         return _fallback_state(state)
 
-    category, urgency, confidence = _majority_vote(votes)
-    logger.info("[Node 1 - Classifier] DONE | category=%s urgency=%s confidence=%.2f | %.1fs",
-                category, urgency, confidence, elapsed)
+    category, urgency = _majority_vote(votes)
+    logger.info("[Node 1 - Classifier] DONE | category=%s urgency=%s | %.1fs",
+                category, urgency, elapsed)
 
     return {
         **state,
-        "category":         category,
-        "urgency":          urgency,
-        "confidence_score": confidence,
+        "category": category,
+        "urgency":  urgency,
     }

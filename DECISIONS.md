@@ -3,6 +3,59 @@
 Architektur- und Betriebsentscheidungen mit Begründung, neueste zuerst. Experimente zur Modellqualität
 stehen in `eval/EXPERIMENTS.md`.
 
+## 2026-12-06 — confidence_score removed
+
+**Entscheidung:** Das Feld `confidence_score` entfällt aus der API-Antwort (`TicketAnalysis`), dem `GraphState`
+und dem Classifier. `N_VOTES` und die Mehrheitslogik bleiben: Sie steuern die Zahl der Classifier-Läufe, nicht
+nur die Konfidenz.
+
+**Begründung:** Mit 3 Votes lag die mittlere Konfidenz im Dev-Set bei 0.99 (richtige Kategorie) gegenüber 0.97
+(falsche Kategorie). Nach dem Wechsel auf einen Lauf (`single-vote`) ist sie immer 1.0 und trägt damit keine
+Information.
+
+**Konsequenzen:**
+- `eval/report.py` liest das Feld nur noch, wenn es in der Antwort steht. Vorher galt ein fehlendes Feld als
+  0.0 und damit als Fallback; ohne die Anpassung wäre jedes Ticket eines neuen Laufs als Fallback gezählt worden.
+  Alte Läufe werden unverändert ausgewertet (`COMPARISON.md` neu erzeugt, byte-identisch). Die Spalte
+  „Konfidenz richtig / falsch“ zeigt für neue Läufe „—“, der Abschnitt „Kalibrierung“ entfällt dort.
+- Ein Classifier-Totalausfall ist in neuen Läufen nur noch an `category=unknown`/`urgency=medium` und an den
+  `LLM_FAILURE`-Zeilen zu erkennen, nicht mehr an `confidence_score = 0`.
+- Wird `N_VOTES` wieder erhöht (mit `temperature > 0`), müsste ein Konfidenzwert neu eingeführt werden.
+
+## 2026-12-06 — Fehler-Workflow in n8n: ticket_id über die n8n-API
+
+**Entscheidung:** Beide Pipeline-Workflows verweisen in den Settings (`errorWorkflow`) auf
+`Ticket-Error-Handler.json` (ID `TicketErrHandler`). Der Fehler-Workflow hängt pro gescheiterter Ausführung
+eine JSON-Zeile an `/data/failed-tickets/failed.jsonl` (Bind-Mount `./failed-tickets`, gitignored):
+`ticket_id`, `error_message`, `failed_node`, `timestamp` (ISO 8601), `execution_id`. Die `ticket_id` holt er
+über die öffentliche n8n-API (`GET /api/v1/executions/{id}?includeData=true`, Header-Auth-Credential
+`n8n API (Error Handler)`) aus den Eingangsdaten des Webhook-Knotens.
+
+**Begründung:**
+- Der Error Trigger bekommt nur Ausführungs-ID/-URL, Fehlermeldung, letzten Knoten und Workflow, nicht die
+  Eingangsdaten. Ohne Abruf gäbe es keine `ticket_id`.
+- Verworfen: Fehlerausgang am HTTP-Knoten mit „Stop and Error“, das die `ticket_id` in die Fehlermeldung
+  schreibt. Braucht keine Credentials, ändert aber die Pipeline-Workflows, und als fehlgeschlagener Knoten
+  stünde „Stop and Error“ statt „HTTP Request“.
+- Der Abruf läuft mit „On Error: Continue“: Fehlt das Credential oder antwortet die API nicht, wird die
+  Zeile trotzdem geschrieben (`ticket_id: null`, `execution_id` gesetzt). Ein Fehler darf nicht spurlos
+  verloren gehen, nur weil die Zusatzinfo fehlt.
+- `execution_id` ergänzt die vier geforderten Felder: Über sie ist der Ticket-Text in der
+  Ausführungshistorie auffindbar (7 Tage, `EXECUTIONS_DATA_MAX_AGE`).
+
+**Konsequenzen:**
+- n8n 2.x erlaubt Dateizugriff nur in freigegebenen Verzeichnissen: `N8N_RESTRICT_FILE_ACCESS_TO` steht in
+  `docker-compose.yml` auf `/data/failed-tickets`.
+- Die Workflow-ID bleibt nur beim CLI-Import erhalten; nach einem Import im Editor muss der Fehler-Workflow in
+  den Settings beider Pipelines von Hand gewählt werden (README, „Import the n8n workflows“).
+- Fehler-Workflows laufen nur bei Produktiv-Ausführungen (aktiver Workflow, `/webhook/…`), nicht im Test-Modus.
+- Der Fehler-Workflow muss selbst veröffentlicht (aktiv) sein. n8n 2.23.3 überspringt ihn sonst mit „Workflow
+  … is not active and cannot be executed“ (im Test am 06.12. gesehen).
+- Getestet am 06.12. in einer separaten n8n-Instanz (2.23.3, gleiches Netz und gleicher Mount, FastAPI nicht
+  gestartet): zwei Tickets an `/webhook/ticket`, nach den 3 Versuchen je eine Zeile mit richtiger `ticket_id`,
+  `failed_node` = `HTTP Request`; die zweite Zeile wurde angehängt.
+- Die Datei enthält keinen Ticket-Text. Ein Neuversand braucht den Text aus der Ausführungshistorie.
+
 ## 2026-11-15 — Fehlermeldungen von LLM-Aufrufen erscheinen trotz Masking in Langfuse
 
 **Entscheidung:** Die Fehlermeldung einer gescheiterten Generation (Status-Message) bleibt in Langfuse sichtbar. Der
@@ -164,10 +217,10 @@ Deployment-Namen (`AZURE_FAST_DEPLOYMENT`), sofort zurückgesetzt, Warten auf Al
 
 **Konsequenzen:** `/ready` prüft das Modell nicht; ein vergessenes Zurücksetzen fällt nur durch den Alarm auf.
 
-**Bekannte Einschränkung:** Die Zustellung an Empfänger scheitert. E-Mail (Uni- und private Adresse) und
+**Bekannte Einschränkung:** Die Zustellung an Empfänger scheitert. E-Mail (zwei getrennte Adressen) und
 Azure-App-Push kommen nicht an; die von Azure verlangte Bestätigungsmail für E-Mail-Empfänger (Einmalcode,
 30-Minuten-Frist) kam nie an, und „Test action group“ bricht für beide Kanäle mit „There was a problem completing
-this test“ ab. Vermutete Ursache: Einschränkung im Studenten-Tenant. Regel und Action Group funktionieren
+this test“ ab. Vermutete Ursache: Einschränkung in der aktuellen Azure-Subscription. Regel und Action Group funktionieren
 nachweislich; offen ist nur die Zustellung.
 
 ## 2026-11-13 — Kein `model=` an `AzureChatOpenAI`
@@ -217,7 +270,7 @@ Hostnamen der App.
 Kapazität 10 000 Tokens pro Minute, in France Central. In die Cloud gehen ausschließlich synthetische Tickets.
 
 **Begründung:**
-- Das Abo (Azure for Students) ist per Azure Policy auf fünf Regionen beschränkt. France Central ist davon die
+- Der Angebotstyp der aktuellen Subscription beschränkt Deployments per Azure Policy auf fünf Regionen. France Central ist davon die
   einzige EU-Region mit Azure OpenAI.
 - Für Chat-Modelle hat das Abo nur GlobalStandard-Kontingent. Bei GlobalStandard können Anfragen in jeder
   Azure-Region weltweit verarbeitet werden.
@@ -229,7 +282,8 @@ Kapazität 10 000 Tokens pro Minute, in France Central. In die Cloud gehen aussc
 - Für echte Kundendaten wäre ein Standard- oder DataZoneStandard-Deployment Pflicht (Verarbeitung in der EU).
 - gpt-4.1-mini wird am 14.04.2027 abgeschaltet. Der Code ruft den Deployment-Namen auf, ein Modellwechsel ist
   ein neues Deployment ohne Codeänderung.
-- Die niedrige Kapazität ist die harte Kostengrenze; ein Budget-Alarm ist beim Studentenabo nicht möglich.
+- Die niedrige Kapazität ist die harte Kostengrenze. Budget-Alarme werden für den Angebotstyp der aktuellen
+  Subscription von Cost Management nicht unterstützt.
 
 ## 2026-11-07 — Wiederholungen bei 429/5xx über das SDK, nicht über einen eigenen Retry-Wrapper
 
