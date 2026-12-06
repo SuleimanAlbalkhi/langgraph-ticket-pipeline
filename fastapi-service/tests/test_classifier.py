@@ -11,26 +11,22 @@ def three_votes(monkeypatch):
     monkeypatch.setattr(classifier, "N_VOTES", 3)
 
 
-def test_unanimous_vote_gives_full_confidence():
+def test_unanimous_vote():
     votes = [("billing_dispute", "high")] * 3
-    assert _majority_vote(votes) == ("billing_dispute", "high", 1.0)
+    assert _majority_vote(votes) == ("billing_dispute", "high")
 
 
-def test_two_of_three_gives_067():
+def test_two_of_three_wins_independently_per_field():
+    # category und urgency werden unabhängig voneinander per Mehrheit bestimmt.
     votes = [("billing_dispute", "high"), ("billing_dispute", "medium"), ("general_inquiry", "medium")]
-    category, urgency, confidence = _majority_vote(votes)
-    assert category == "billing_dispute"
-    assert urgency == "medium"
-    assert confidence == pytest.approx(0.67, abs=0.01)
+    assert _majority_vote(votes) == ("billing_dispute", "medium")
 
 
-def test_failed_runs_lower_confidence():
-    # Nur 1 von 3 Läufen erfolgreich: Fehlläufe senken die Confidence mit.
-    category, _, confidence = _majority_vote([("technical_support", "low")])
-    assert category == "technical_support"
-    assert confidence == pytest.approx(0.33, abs=0.01)
+def test_failed_runs_leave_remaining_vote():
+    # Nur 1 von 3 Läufen erfolgreich: der verbleibende Lauf entscheidet.
+    assert _majority_vote([("technical_support", "low")]) == ("technical_support", "low")
 
 
-def test_single_vote_gives_full_confidence(monkeypatch):
+def test_single_vote(monkeypatch):
     monkeypatch.setattr(classifier, "N_VOTES", 1)
-    assert _majority_vote([("general_inquiry", "low")]) == ("general_inquiry", "low", 1.0)
+    assert _majority_vote([("general_inquiry", "low")]) == ("general_inquiry", "low")

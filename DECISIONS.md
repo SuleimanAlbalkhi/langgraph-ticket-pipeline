@@ -3,6 +3,25 @@
 Architektur- und Betriebsentscheidungen mit Begründung, neueste zuerst. Experimente zur Modellqualität
 stehen in `eval/EXPERIMENTS.md`.
 
+## 2026-12-06 — confidence_score removed
+
+**Entscheidung:** Das Feld `confidence_score` entfällt aus der API-Antwort (`TicketAnalysis`), dem `GraphState`
+und dem Classifier. `N_VOTES` und die Mehrheitslogik bleiben: Sie steuern die Zahl der Classifier-Läufe, nicht
+nur die Konfidenz.
+
+**Begründung:** Mit 3 Votes lag die mittlere Konfidenz im Dev-Set bei 0.99 (richtige Kategorie) gegenüber 0.97
+(falsche Kategorie). Nach dem Wechsel auf einen Lauf (`single-vote`) ist sie immer 1.0 und trägt damit keine
+Information.
+
+**Konsequenzen:**
+- `eval/report.py` liest das Feld nur noch, wenn es in der Antwort steht. Vorher galt ein fehlendes Feld als
+  0.0 und damit als Fallback; ohne die Anpassung wäre jedes Ticket eines neuen Laufs als Fallback gezählt worden.
+  Alte Läufe werden unverändert ausgewertet (`COMPARISON.md` neu erzeugt, byte-identisch). Die Spalte
+  „Konfidenz richtig / falsch“ zeigt für neue Läufe „—“, der Abschnitt „Kalibrierung“ entfällt dort.
+- Ein Classifier-Totalausfall ist in neuen Läufen nur noch an `category=unknown`/`urgency=medium` und an den
+  `LLM_FAILURE`-Zeilen zu erkennen, nicht mehr an `confidence_score = 0`.
+- Wird `N_VOTES` wieder erhöht (mit `temperature > 0`), müsste ein Konfidenzwert neu eingeführt werden.
+
 ## 2026-12-06 — Fehler-Workflow in n8n: ticket_id über die n8n-API
 
 **Entscheidung:** Beide Pipeline-Workflows verweisen in den Settings (`errorWorkflow`) auf

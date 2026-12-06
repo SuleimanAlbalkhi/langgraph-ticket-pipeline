@@ -62,7 +62,7 @@ def test_old_ollama_timeout_variable_still_works(monkeypatch):
 def fake_graph(monkeypatch):
     fake = AsyncMock(return_value=TicketAnalysis(
         ticket_id="T-1", category="technical_support", urgency="high",
-        summary="Drucker druckt leere Etiketten.", confidence_score=1.0,
+        summary="Drucker druckt leere Etiketten.",
     ))
     monkeypatch.setattr(orchestrator, "run_graph", fake)
     return fake

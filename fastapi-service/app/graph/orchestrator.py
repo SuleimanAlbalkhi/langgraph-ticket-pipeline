@@ -51,7 +51,6 @@ def _initial_state(ticket: TicketInput) -> GraphState:
         "urgency":          None,
         "summary":          None,
         "extracted_data":   {},
-        "confidence_score": 0.0,
         "risk_flag":        False,
         "risk_reason":      None,
     }
@@ -79,7 +78,6 @@ async def run_graph(ticket: TicketInput) -> TicketAnalysis:
         urgency          = UrgencyLevel.coerce(final_state["urgency"]),
         summary          = final_state["summary"] or "",
         extracted_data   = final_state["extracted_data"] or {},
-        confidence_score = final_state["confidence_score"] or 0.0,
         risk_flag        = final_state["risk_flag"] or False,
         risk_reason      = final_state["risk_reason"],
     )

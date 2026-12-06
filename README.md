@@ -132,7 +132,7 @@ the operational layer and the reasoning layer.
 ## Key Features
 
 - **3-Node LangGraph Pipeline** with typed state, linear: classifier → extractor → risk guard
-- **Single deterministic classifier run** (`temperature=0`) — self-consistency voting with 3 runs was measured and dropped: the votes were almost always unanimous, so the confidence carried no signal, while costing latency (see [Evaluation](#evaluation))
+- **Single deterministic classifier run** (`temperature=0`) — self-consistency voting with 3 runs was measured and dropped: the votes were almost always unanimous, so their agreement carried no signal, while costing latency (see [Evaluation](#evaluation))
 - **Deterministic post-processing of extracted fields** — values must appear in the ticket text at word boundaries (grounding), slightly garbled names are snapped to the matching text span, signatures like "Einkauf, Firma GmbH" are rejected as customer names, a regex fallback catches deadlines
 - **2-Stage Risk Guard** — keyword floor (threat words only, no anger words) plus an LLM call that only fires on a keyword hit or high/critical urgency
 - **Defense-in-Depth Validation** — Pydantic input contracts + enum coercion + async timeouts + coercion of list values from the LLM
@@ -356,15 +356,11 @@ Processes a single ticket end-to-end through the LangGraph pipeline. Requires th
     "deadline": "innerhalb von 14 Tagen"
   },
   "risk_flag": true,
-  "risk_reason": "rechtliche Drohungen, Eskalationsabsicht",
-  "confidence_score": 1.0
+  "risk_reason": "rechtliche Drohungen, Eskalationsabsicht"
 }
 ```
 
-> `confidence_score` is the agreement rate of the classifier runs. Since the
-> classifier runs once (`N_VOTES=1`), it is always `1.0` (`0.0` only if the run
-> fails) — see [Limitations](#limitations). `deadline` is filled by the LLM, with a
-> regex post-processor as a deterministic fallback.
+> `deadline` is filled by the LLM, with a regex post-processor as a deterministic fallback.
 
 Measured latency on the holdout set per ticket: **local median 16.8 s, p95 20.6 s** (GTX 1050 Ti
 (Laptop), qwen2.5:3b; the extractor dominates) — **cloud median 2.2 s, p95 2.9 s** (gpt-4.1-mini).
@@ -491,9 +487,6 @@ node for a real Slack/Notion node is a drop-in change in the n8n editor — no c
 - **Urgency is the weakest metric of the 3B model** (14/30 on the holdout). Root cause: its risk
   verdict depends on the urgency in the prompt, so every attempt to lower urgency or sharpen the
   risk prompt lost risk tickets (experiments e1, e1b, e2, e4, e10). The cloud model reaches 27/30.
-- **`confidence_score` carries no information** — always `1.0` since the switch to a single
-  classifier run, and it was not informative before either: with 3 votes the mean confidence was
-  0.99 for correct and 0.97 for wrong categories on the dev set.
 - **No load tests** — latency is measured sequentially, one ticket at a time.
 - **Alert delivery** — notifications do not reach recipients (subscription restriction, see [Observability](#observability)).
 

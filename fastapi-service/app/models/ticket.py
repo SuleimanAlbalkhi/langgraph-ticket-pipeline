@@ -102,4 +102,3 @@ class TicketAnalysis(BaseModel):
     extracted_data:   ExtractedData = Field(default_factory=ExtractedData, description="Strukturierte Felder aus dem Ticket")
     risk_flag:        bool          = Field(default=False, description="True wenn kritischer Inhalt erkannt")
     risk_reason:      str | None    = Field(default=None, description="Begründung bei risk_flag=True")
-    confidence_score: float         = Field(default=0.0, ge=0.0, le=1.0)
