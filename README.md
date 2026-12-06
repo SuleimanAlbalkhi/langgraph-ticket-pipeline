@@ -316,7 +316,8 @@ curl http://localhost:8000/health
      `docker exec hybrid-ai-n8n n8n import:workflow --input=/workflows/Ticket-Error-Handler.json`
      (import the error handler first). After an import through the editor the ID is new: open each
      pipeline → **Settings** → **Error Workflow** → select **Ticket Error Handler** → save.
-  3. Error workflows run only for production executions: activate the pipeline and call
+  3. Publish (activate) **both** the pipeline and the error handler; n8n 2.x skips an error workflow
+     that is not active. Error workflows run only for production executions: call
      `/webhook/ticket`, not the test URL.
 
 ---

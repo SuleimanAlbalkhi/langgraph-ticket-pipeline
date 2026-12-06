@@ -49,6 +49,11 @@ eine JSON-Zeile an `/data/failed-tickets/failed.jsonl` (Bind-Mount `./failed-tic
 - Die Workflow-ID bleibt nur beim CLI-Import erhalten; nach einem Import im Editor muss der Fehler-Workflow in
   den Settings beider Pipelines von Hand gewählt werden (README, „Import the n8n workflows“).
 - Fehler-Workflows laufen nur bei Produktiv-Ausführungen (aktiver Workflow, `/webhook/…`), nicht im Test-Modus.
+- Der Fehler-Workflow muss selbst veröffentlicht (aktiv) sein. n8n 2.23.3 überspringt ihn sonst mit „Workflow
+  … is not active and cannot be executed“ (im Test am 06.12. gesehen).
+- Getestet am 06.12. in einer separaten n8n-Instanz (2.23.3, gleiches Netz und gleicher Mount, FastAPI nicht
+  gestartet): zwei Tickets an `/webhook/ticket`, nach den 3 Versuchen je eine Zeile mit richtiger `ticket_id`,
+  `failed_node` = `HTTP Request`; die zweite Zeile wurde angehängt.
 - Die Datei enthält keinen Ticket-Text. Ein Neuversand braucht den Text aus der Ausführungshistorie.
 
 ## 2026-11-15 — Fehlermeldungen von LLM-Aufrufen erscheinen trotz Masking in Langfuse
