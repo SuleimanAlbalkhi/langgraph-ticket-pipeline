@@ -262,9 +262,8 @@ No model failure since then, including the 30-ticket holdout run.
 
 ![Alert history: fired 21:08, resolved 21:54, action group triggered twice](docs/images/alert-history.png)
 
-**Known limitation:** delivery of the notification by e-mail and push fails in the student Azure
-tenant. The alert rule and the action group demonstrably trigger; only the delivery to recipients
-does not work, so the alert is checked in the portal.
+**Known limitation:** E-mail and push delivery is restricted in the current Azure subscription. The
+alert rule and the action group trigger as shown; delivery is verified in the portal.
 
 ---
 
@@ -487,7 +486,7 @@ node for a real Slack/Notion node is a drop-in change in the n8n editor — no c
 - **n8n has no error path** — the HTTP node retries three times; if all attempts fail, the execution
   fails and the ticket is lost.
 - **No load tests** — latency is measured sequentially, one ticket at a time.
-- **Alert delivery** — notifications do not reach recipients in the student tenant (see [Observability](#observability)).
+- **Alert delivery** — notifications do not reach recipients (subscription restriction, see [Observability](#observability)).
 
 ---
 

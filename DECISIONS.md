@@ -167,7 +167,7 @@ Deployment-Namen (`AZURE_FAST_DEPLOYMENT`), sofort zurückgesetzt, Warten auf Al
 **Bekannte Einschränkung:** Die Zustellung an Empfänger scheitert. E-Mail (Uni- und private Adresse) und
 Azure-App-Push kommen nicht an; die von Azure verlangte Bestätigungsmail für E-Mail-Empfänger (Einmalcode,
 30-Minuten-Frist) kam nie an, und „Test action group“ bricht für beide Kanäle mit „There was a problem completing
-this test“ ab. Vermutete Ursache: Einschränkung im Studenten-Tenant. Regel und Action Group funktionieren
+this test“ ab. Vermutete Ursache: Einschränkung in der aktuellen Azure-Subscription. Regel und Action Group funktionieren
 nachweislich; offen ist nur die Zustellung.
 
 ## 2026-11-13 — Kein `model=` an `AzureChatOpenAI`
