@@ -303,6 +303,21 @@ curl http://localhost:8000/health
   `X-API-Key` and the API key as value; the workflow references the credential by that name. Replace
   the URL in the HTTP node with your own Container App. Start n8n alone with
   `docker compose up -d --no-deps n8n`.
+- `n8n-workflows/Ticket-Error-Handler.json` — error workflow for both pipelines. When the HTTP node
+  still fails after all retries, it appends one JSON line (`ticket_id`, `error_message`, `failed_node`,
+  ISO 8601 `timestamp`, `execution_id`) to `failed-tickets/failed.jsonl` in the repo root
+  (mounted into the n8n container as `/data/failed-tickets`, gitignored). Setup:
+  1. In n8n, create an API key (Settings → n8n API) and a **Header Auth** credential named exactly
+     **`n8n API (Error Handler)`** with header `X-N8N-API-KEY` and the key as value. The workflow uses
+     it to read the `ticket_id` of the failed execution; without it the line is still written,
+     with `ticket_id: null`.
+  2. Link the error workflow. Both pipeline exports reference it by the ID `TicketErrHandler` in their
+     settings. A CLI import keeps that ID:
+     `docker exec hybrid-ai-n8n n8n import:workflow --input=/workflows/Ticket-Error-Handler.json`
+     (import the error handler first). After an import through the editor the ID is new: open each
+     pipeline → **Settings** → **Error Workflow** → select **Ticket Error Handler** → save.
+  3. Error workflows run only for production executions: activate the pipeline and call
+     `/webhook/ticket`, not the test URL.
 
 ---
 
@@ -399,7 +414,8 @@ hybrid-ai-orchestrator/
 │   └── EXPERIMENTS.md           Every experiment: change, result, decision
 ├── n8n-workflows/
 │   ├── Ticket-Analysis-Pipeline.json         Local workflow (versioned export)
-│   └── Ticket-Analysis-Pipeline-Cloud.json   Cloud workflow, synthetic tickets only
+│   ├── Ticket-Analysis-Pipeline-Cloud.json   Cloud workflow, synthetic tickets only
+│   └── Ticket-Error-Handler.json             Error workflow: failed tickets → failed.jsonl
 ├── scripts/
 │   ├── start-azure-service.ps1  Run the service locally against Azure OpenAI
 │   ├── run-eval.ps1             Dev-set eval against the local service in Azure mode
@@ -478,8 +494,6 @@ node for a real Slack/Notion node is a drop-in change in the n8n editor — no c
 - **`confidence_score` carries no information** — always `1.0` since the switch to a single
   classifier run, and it was not informative before either: with 3 votes the mean confidence was
   0.99 for correct and 0.97 for wrong categories on the dev set.
-- **n8n has no error path** — the HTTP node retries three times; if all attempts fail, the execution
-  fails and the ticket is lost.
 - **No load tests** — latency is measured sequentially, one ticket at a time.
 - **Alert delivery** — notifications do not reach recipients (subscription restriction, see [Observability](#observability)).
 
@@ -502,6 +516,8 @@ SLA, synthetic data only). What a production rollout additionally requires is li
 - [x] `/ready` probe with config and token check, reporting the deployed commit
 - [x] Masked tracing (Langfuse) and an alert on model failures
 - [x] Retry in the n8n HTTP node (3 attempts, 5 s apart)
+- [x] Error workflow in n8n: failed tickets are written to failed-tickets/failed.jsonl after
+      all retries
 
 **Next** — the gaps I consider most important, in this order
 
@@ -510,7 +526,6 @@ SLA, synthetic data only). What a production rollout additionally requires is li
 - [ ] Authentication beyond a static API key (e.g. Entra ID for callers)
 - [ ] Load test
 - [ ] Data processing agreement (AVV / DPA) and a **Data Zone EU** deployment before any real data
-- [ ] Error workflow in n8n — today a ticket is lost once all retries fail
 - [ ] Urgency on the local model without losing risk recall
 - [ ] Larger local model for the risk guard (`ollama_smart_model`) — the 3B model's risk verdict
       depends on the urgency in its prompt

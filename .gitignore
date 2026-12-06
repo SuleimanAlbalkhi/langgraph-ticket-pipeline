@@ -38,3 +38,6 @@ logs/
 # Project-spezifisch: n8n hat eigene Volumes
 n8n-data/
 .n8n/
+
+# n8n-Fehler-Workflow: gescheiterte Tickets (lokal, enthält Ticket-IDs)
+failed-tickets/

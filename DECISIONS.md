@@ -3,6 +3,35 @@
 Architektur- und Betriebsentscheidungen mit Begründung, neueste zuerst. Experimente zur Modellqualität
 stehen in `eval/EXPERIMENTS.md`.
 
+## 2026-12-06 — Fehler-Workflow in n8n: ticket_id über die n8n-API
+
+**Entscheidung:** Beide Pipeline-Workflows verweisen in den Settings (`errorWorkflow`) auf
+`Ticket-Error-Handler.json` (ID `TicketErrHandler`). Der Fehler-Workflow hängt pro gescheiterter Ausführung
+eine JSON-Zeile an `/data/failed-tickets/failed.jsonl` (Bind-Mount `./failed-tickets`, gitignored):
+`ticket_id`, `error_message`, `failed_node`, `timestamp` (ISO 8601), `execution_id`. Die `ticket_id` holt er
+über die öffentliche n8n-API (`GET /api/v1/executions/{id}?includeData=true`, Header-Auth-Credential
+`n8n API (Error Handler)`) aus den Eingangsdaten des Webhook-Knotens.
+
+**Begründung:**
+- Der Error Trigger bekommt nur Ausführungs-ID/-URL, Fehlermeldung, letzten Knoten und Workflow, nicht die
+  Eingangsdaten. Ohne Abruf gäbe es keine `ticket_id`.
+- Verworfen: Fehlerausgang am HTTP-Knoten mit „Stop and Error“, das die `ticket_id` in die Fehlermeldung
+  schreibt. Braucht keine Credentials, ändert aber die Pipeline-Workflows, und als fehlgeschlagener Knoten
+  stünde „Stop and Error“ statt „HTTP Request“.
+- Der Abruf läuft mit „On Error: Continue“: Fehlt das Credential oder antwortet die API nicht, wird die
+  Zeile trotzdem geschrieben (`ticket_id: null`, `execution_id` gesetzt). Ein Fehler darf nicht spurlos
+  verloren gehen, nur weil die Zusatzinfo fehlt.
+- `execution_id` ergänzt die vier geforderten Felder: Über sie ist der Ticket-Text in der
+  Ausführungshistorie auffindbar (7 Tage, `EXECUTIONS_DATA_MAX_AGE`).
+
+**Konsequenzen:**
+- n8n 2.x erlaubt Dateizugriff nur in freigegebenen Verzeichnissen: `N8N_RESTRICT_FILE_ACCESS_TO` steht in
+  `docker-compose.yml` auf `/data/failed-tickets`.
+- Die Workflow-ID bleibt nur beim CLI-Import erhalten; nach einem Import im Editor muss der Fehler-Workflow in
+  den Settings beider Pipelines von Hand gewählt werden (README, „Import the n8n workflows“).
+- Fehler-Workflows laufen nur bei Produktiv-Ausführungen (aktiver Workflow, `/webhook/…`), nicht im Test-Modus.
+- Die Datei enthält keinen Ticket-Text. Ein Neuversand braucht den Text aus der Ausführungshistorie.
+
 ## 2026-11-15 — Fehlermeldungen von LLM-Aufrufen erscheinen trotz Masking in Langfuse
 
 **Entscheidung:** Die Fehlermeldung einer gescheiterten Generation (Status-Message) bleibt in Langfuse sichtbar. Der
